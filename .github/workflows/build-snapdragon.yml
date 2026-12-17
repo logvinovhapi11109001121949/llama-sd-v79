@@ -28,27 +28,26 @@ jobs:
             ghcr.io/snapdragon-toolchain/arm64-android:v0.8 \
             bash -lc '
               set -e
-              echo "container pwd: $(pwd), ls /workspace:" && ls /workspace | head -5
               cd /workspace
               cp docs/backend/snapdragon/CMakeUserPresets.json .
               cmake --preset arm64-android-snapdragon-release -B build-snapdragon
               cmake --build build-snapdragon -j ${{ github.event.inputs.jobs }}
               cmake --install build-snapdragon --prefix pkg-android/llama.cpp
-              # Keep only v79 (SM8750 / Snapdragon 8 Elite) HTP libs
-              cd pkg-android/llama.cpp/lib
+              cd pkg-android/llama.cpp
+              # keep only v79 HTP libs
+              cd lib
               ls libggml-htp-v*.so | grep -v "v79" | xargs -r rm -f
+              cd ..
+              # slim bin: keep server/cli/bench only
+              find bin -maxdepth 1 -type f ! \( -name "llama-server" -o -name "llama-cli" -o -name "llama-bench" \) -delete
+              chmod -R a+rwX .
+              tar -czf /workspace/llama-snapdragon-v79.tar.gz .
+              ls -lh /workspace/llama-snapdragon-v79.tar.gz
             '
-
-      - name: Slim the package (only server/cli/bench + libs)
-        run: |
-          cd llama.cpp/pkg-android/llama.cpp
-          find bin -maxdepth 1 -type f ! \( -name "llama-server" -o -name "llama-cli" -o -name "llama-bench" \) -delete
-          tar -C . -czf /tmp/llama-snapdragon-v79.tar.gz .
-          ls -lh /tmp/llama-snapdragon-v79.tar.gz
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: llama-snapdragon-v79
-          path: /tmp/llama-snapdragon-v79.tar.gz
+          path: llama.cpp/llama-snapdragon-v79.tar.gz
           retention-days: 30
