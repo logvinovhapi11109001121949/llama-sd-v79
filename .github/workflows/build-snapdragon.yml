@@ -28,6 +28,8 @@ jobs:
             ghcr.io/snapdragon-toolchain/arm64-android:v0.8 \
             bash -lc '
               set -e
+              echo "container pwd: $(pwd), ls /workspace:" && ls /workspace | head -5
+              cd /workspace
               cp docs/backend/snapdragon/CMakeUserPresets.json .
               cmake --preset arm64-android-snapdragon-release -B build-snapdragon
               cmake --build build-snapdragon -j ${{ github.event.inputs.jobs }}
