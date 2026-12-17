@@ -1,0 +1,52 @@
+name: Build llama.cpp for Snapdragon Android (v79)
+
+on:
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Parallel build jobs"
+        default: "8"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout llama.cpp
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/llama.cpp
+          fetch-depth: 1
+          path: llama.cpp
+
+      - name: Build in snapdragon toolchain container
+        run: |
+          cd llama.cpp
+          docker run --rm \
+            -v "$(pwd)":/workspace \
+            --platform linux/amd64 \
+            ghcr.io/snapdragon-toolchain/arm64-android:v0.8 \
+            bash -lc '
+              set -e
+              cp docs/backend/snapdragon/CMakeUserPresets.json .
+              cmake --preset arm64-android-snapdragon-release -B build-snapdragon
+              cmake --build build-snapdragon -j ${{ github.event.inputs.jobs }}
+              cmake --install build-snapdragon --prefix pkg-android/llama.cpp
+              # Keep only v79 (SM8750 / Snapdragon 8 Elite) HTP libs
+              cd pkg-android/llama.cpp/lib
+              ls libggml-htp-v*.so | grep -v "v79" | xargs -r rm -f
+            '
+
+      - name: Slim the package (only server/cli/bench + libs)
+        run: |
+          cd llama.cpp/pkg-android/llama.cpp
+          find bin -maxdepth 1 -type f ! \( -name "llama-server" -o -name "llama-cli" -o -name "llama-bench" \) -delete
+          tar -C . -czf /tmp/llama-snapdragon-v79.tar.gz .
+          ls -lh /tmp/llama-snapdragon-v79.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-snapdragon-v79
+          path: /tmp/llama-snapdragon-v79.tar.gz
+          retention-days: 30
